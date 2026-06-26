@@ -1,0 +1,53 @@
+# =============================================================================
+# RevDash user settings. Safe to edit by hand. No secrets here (those live in .env).
+# =============================================================================
+
+# Base reporting currency. All values are converted to this via live FX.
+base_currency: GBP
+
+# How often the background scheduler polls prices & evaluates alerts (seconds).
+# "Near-real-time": free data sources are delayed/rate-limited, not tick-level.
+refresh_interval_seconds: 60
+
+market_data:
+  # Preferred provider order for non-crypto assets. First that returns wins.
+  equity_providers: [yfinance, alphavantage]
+  # Crypto uses CoinGecko first (best free coverage), then yfinance (BTC-USD).
+  crypto_providers: [coingecko, yfinance]
+  # Cache quotes this long to respect rate limits (seconds).
+  quote_cache_seconds: 45
+  # Treat a quote older than this as stale in the UI (seconds).
+  stale_after_seconds: 900
+
+alerts:
+  enabled: true
+  # Fire a price alert when a position moves at least this % since last alert.
+  price_move_pct: 5.0
+  # Portfolio-level move (single position or whole book) threshold %.
+  portfolio_move_pct: 5.0
+  # Allocation drift: alert if a holding's weight moves this many percentage
+  # points away from its first-observed weight.
+  allocation_drift_pct: 10.0
+  technical:
+    enabled: true
+    rsi_period: 14
+    rsi_overbought: 70
+    rsi_oversold: 30
+    ma_window: 200          # 200-day moving-average cross
+  # Anti-fatigue: minimum minutes between repeat alerts of the same kind for
+  # the same symbol (debounce).
+  min_minutes_between_repeats: 60
+  # Quiet hours (local time, 24h). No alerts delivered in this window.
+  quiet_hours:
+    enabled: true
+    start: "22:00"
+    end: "07:00"
+  delivery:
+    console: true
+    desktop: true           # uses plyer; silently skipped if unavailable
+    email: false            # also requires SMTP_* in .env
+
+signals:
+  # The optional rule-based "signals" layer. OFF by default by design.
+  # Informational only — NOT financial advice. Never auto-trades.
+  enabled: false
