@@ -92,8 +92,25 @@ def main():
                     settings, svc, alert_engine, with_indicators=True)
             st.session_state["last_refresh"] = datetime.now(timezone.utc)
 
+        auto = st.checkbox("🔴 Auto-refresh (live)",
+                           value=st.session_state.get("auto_refresh", False),
+                           help="Re-polls prices and evaluates alerts on the "
+                                "configured interval.")
+        st.session_state["auto_refresh"] = auto
+        interval = max(15, int(settings.refresh_interval_seconds))
+
+        @st.fragment(run_every=interval if auto else None)
+        def _auto_refresh():
+            if st.session_state.get("auto_refresh"):
+                st.session_state["cycle"] = run_refresh_cycle(
+                    settings, svc, alert_engine, with_indicators=True)
+                st.session_state["last_refresh"] = datetime.now(timezone.utc)
+                st.rerun()  # full rerun so every panel reflects the new cycle
+        _auto_refresh()
+
         lr = st.session_state.get("last_refresh")
-        st.caption(f"Last refresh: {lr.strftime('%H:%M:%S UTC') if lr else 'never'}")
+        st.caption(f"Last refresh: {lr.strftime('%H:%M:%S UTC') if lr else 'never'} "
+                   f"· auto-refresh {'ON' if auto else 'off'} ({interval}s)")
         st.caption(f"Settings file: `{CONFIG_PATH.name}` · refresh "
                    f"{settings.refresh_interval_seconds}s")
 
