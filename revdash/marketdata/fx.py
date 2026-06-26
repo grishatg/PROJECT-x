@@ -1,26 +1,33 @@
-"""FX conversion to the base currency (default GBP), with caching + fallback.
+"""FX conversion to the base currency (default GBP), with caching + fallbacks.
 
 Handles the GBX/GBp pence quirk: LSE instruments are often quoted in pence, which
 yfinance reports as currency 'GBp'. We normalise pence -> GBP (divide by 100).
 
-Primary FX source: yfinance pairs (USDGBP=X). Fallback: exchangerate.host (free,
-no key). Rates are cached to avoid hammering either source.
+FX source order (first that returns a rate wins, then cached):
+  1. frankfurter.app   — free, no key, fast, ECB fiat rates (the right tool for FX)
+  2. yfinance pairs    — USDGBP=X (works offline-of-frankfurter; user's machine)
+  3. exchangerate.host — legacy fallback
+A dedicated FX API is preferred over scraping a quote provider for rates.
 """
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
 
 import requests
 
+FRANKFURTER = "https://api.frankfurter.app/latest"
 EXCHANGERATE_HOST = "https://api.exchangerate.host/latest"
-TIMEOUT = 10
+TIMEOUT = 8
 
 
 class FXConverter:
-    def __init__(self, yf_provider=None, cache_seconds: int = 300) -> None:
+    def __init__(self, yf_provider=None, cache_seconds: int = 300,
+                 use_http: bool = True) -> None:
         self.yf = yf_provider
         self.cache_seconds = cache_seconds
+        # When False, only the injected yf_provider is consulted — used by tests
+        # to stay deterministic and offline.
+        self.use_http = use_http
         self._cache: dict[tuple[str, str], tuple[float, float]] = {}  # (b,q)->(rate, ts)
 
     # --- pence normalisation -------------------------------------------------
@@ -44,16 +51,26 @@ class FXConverter:
         if cached and (self._now() - cached[1]) < self.cache_seconds:
             return cached[0]
 
-        rate = None
-        # Primary: yfinance pair.
-        if self.yf is not None and hasattr(self.yf, "fx_rate"):
+        rate = self._frankfurter(base, quote) if self.use_http else None
+        # Fallback 1: yfinance pair (works on a machine with Yahoo access).
+        if rate is None and self.yf is not None and hasattr(self.yf, "fx_rate"):
             rate = self.yf.fx_rate(base, quote)
-        # Fallback: exchangerate.host.
-        if rate is None:
+        # Fallback 2: exchangerate.host.
+        if rate is None and self.use_http:
             rate = self._exchangerate_host(base, quote)
         if rate is not None:
             self._cache[key] = (rate, self._now())
         return rate
+
+    def _frankfurter(self, base: str, quote: str) -> float | None:
+        try:
+            r = requests.get(FRANKFURTER, params={"from": base, "to": quote},
+                            timeout=TIMEOUT)
+            if r.status_code != 200:
+                return None
+            return r.json().get("rates", {}).get(quote)
+        except Exception:
+            return None
 
     def _exchangerate_host(self, base: str, quote: str) -> float | None:
         try:

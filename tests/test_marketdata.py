@@ -47,7 +47,7 @@ def test_fallback_when_primary_fails(engine):
         _settings(), engine=engine,
         providers={"yfinance": primary, "alphavantage": fallback,
                    "coingecko": FakeProvider("coingecko")},
-        fx=FXConverter(yf_provider=FakeFX()))
+        fx=FXConverter(yf_provider=FakeFX(), use_http=False))
     q = svc.get_quote("AAPL", "equity")
     assert q is not None and q.price == 123.0 and q.source == "alphavantage"
     assert primary.calls == 1 and fallback.calls == 1
@@ -59,7 +59,7 @@ def test_cache_avoids_repeat_calls(engine):
         _settings(), engine=engine,
         providers={"yfinance": primary, "alphavantage": FakeProvider("av"),
                    "coingecko": FakeProvider("cg")},
-        fx=FXConverter(yf_provider=FakeFX()))
+        fx=FXConverter(yf_provider=FakeFX(), use_http=False))
     svc.get_quote("AAPL", "equity")
     svc.get_quote("AAPL", "equity")
     assert primary.calls == 1  # second served from cache
@@ -71,7 +71,7 @@ def test_crypto_prefers_coingecko(engine):
     svc = MarketDataService.build(
         _settings(), engine=engine,
         providers={"yfinance": yf, "coingecko": cg, "alphavantage": FakeProvider("av")},
-        fx=FXConverter(yf_provider=FakeFX()))
+        fx=FXConverter(yf_provider=FakeFX(), use_http=False))
     q = svc.get_quote("BTC", "crypto")
     assert q.source == "coingecko" and q.price == 42000.0
 
@@ -82,13 +82,13 @@ def test_unmatched_ticker_is_recorded(engine):
         providers={"yfinance": FakeProvider("yfinance"),
                    "alphavantage": FakeProvider("av"),
                    "coingecko": FakeProvider("cg")},
-        fx=FXConverter(yf_provider=FakeFX()))
+        fx=FXConverter(yf_provider=FakeFX(), use_http=False))
     assert svc.get_quote("ZZZZ", "equity") is None
     assert "ZZZZ" in svc.unmatched
 
 
 def test_fx_conversion_and_pence():
-    fx = FXConverter(yf_provider=FakeFX(rate=0.79))
+    fx = FXConverter(yf_provider=FakeFX(rate=0.79), use_http=False)
     # 100 USD -> GBP at 0.79
     assert abs(fx.convert(100, "USD", "GBP") - 79.0) < 1e-6
     # pence handling: 500 GBp -> 5 GBP (no rate needed)
@@ -109,7 +109,7 @@ def test_persists_snapshot(engine):
         _settings(), engine=engine,
         providers={"yfinance": FakeProvider("yfinance", price=10.0),
                    "alphavantage": FakeProvider("av"), "coingecko": FakeProvider("cg")},
-        fx=FXConverter(yf_provider=FakeFX()))
+        fx=FXConverter(yf_provider=FakeFX(), use_http=False))
     svc.get_quote("AAPL", "equity")
     with session_scope(engine) as s:
         rows = s.query(PriceSnapshot).all()

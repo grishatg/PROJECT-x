@@ -75,7 +75,7 @@ def _svc(engine, prices):
         providers={"yfinance": FakeQuoteProvider(prices),
                    "alphavantage": FakeQuoteProvider({}),
                    "coingecko": FakeQuoteProvider(prices)},
-        fx=FXConverter(yf_provider=FakeFX()))
+        fx=FXConverter(yf_provider=FakeFX(), use_http=False))
 
 
 def test_portfolio_pnl_and_allocation(engine):
